@@ -5,14 +5,14 @@
 > **API simples e direta para verificar contas guest: envie as contas, acompanhe o progresso e baixe os resultados. Tudo é feito apenas pelo `id` do pedido.**
 
 ![API Online](https://img.shields.io/badge/API-Online-22c55e?style=for-the-badge)
-![Base URL](https://img.shields.io/badge/Base%20URL-chk.freefirelikes.com-2563eb?style=for-the-badge)
+![Base URL](https://img.shields.io/badge/Base%20URL-scan.raizoku.com-2563eb?style=for-the-badge)
 ![JSON](https://img.shields.io/badge/Format-JSON-f59e0b?style=for-the-badge)
 ![No Token](https://img.shields.io/badge/Auth-No%20Token-9333ea?style=for-the-badge)
 
 **Base URL**
 
 ```text
-https://chk.freefirelikes.com
+https://scan.raizoku.com
 ```
 
 </div>
@@ -21,7 +21,7 @@ https://chk.freefirelikes.com
 
 ## **Visão geral**
 
-> **Você cria um pedido com as contas, recebe um `id`, acompanha o progresso a cada 3 segundos e baixa os arquivos de resultado.**
+> **Você cria um pedido com as contas, recebe um `id`, acompanha o progresso a cada 3 segundos e baixa os arquivos de resultado. Até 10 contas por pedido roda sem proxy; a partir de 11, o proxy é obrigatório.**
 
 | Método | Endpoint | Descrição |
 |---|---|---|
@@ -50,7 +50,7 @@ flowchart LR
 ### **1. Crie o pedido**
 
 ```bash
-curl -X POST "https://chk.freefirelikes.com/CheckGuest" \
+curl -X POST "https://scan.raizoku.com/CheckGuest" \
   -H "Content-Type: text/plain" \
   --data-binary $'123456789:SENHA1\n987654321:SENHA2'
 ```
@@ -79,13 +79,13 @@ curl -X POST "https://chk.freefirelikes.com/CheckGuest" \
 ### **2. Acompanhe a cada 3 segundos**
 
 ```bash
-curl "https://chk.freefirelikes.com/GetInfo?id=MAC-8rWhhrjjNi"
+curl "https://scan.raizoku.com/GetInfo?id=MAC-8rWhhrjjNi"
 ```
 
 ### **3. Baixe o resultado**
 
 ```bash
-curl -OJ "https://chk.freefirelikes.com/GetResult?id=MAC-8rWhhrjjNi&type=valid"
+curl -OJ "https://scan.raizoku.com/GetResult?id=MAC-8rWhhrjjNi&type=valid"
 ```
 
 > [!TIP]
@@ -157,7 +157,7 @@ POST /CheckGuest
 **Opção A - texto puro no corpo:**
 
 ```bash
-curl -X POST "https://chk.freefirelikes.com/CheckGuest" \
+curl -X POST "https://scan.raizoku.com/CheckGuest" \
   -H "Content-Type: text/plain" \
   --data-binary @contas.txt
 ```
@@ -165,14 +165,14 @@ curl -X POST "https://chk.freefirelikes.com/CheckGuest" \
 **Opção B - arquivo `.txt`:**
 
 ```bash
-curl -X POST "https://chk.freefirelikes.com/CheckGuest" \
+curl -X POST "https://scan.raizoku.com/CheckGuest" \
   -F "files=@contas.txt"
 ```
 
 **Opção C - campo de formulário:**
 
 ```bash
-curl -X POST "https://chk.freefirelikes.com/CheckGuest" \
+curl -X POST "https://scan.raizoku.com/CheckGuest" \
   --data-urlencode "accounts=123456789:SENHA1
 987654321:SENHA2"
 ```
@@ -180,17 +180,35 @@ curl -X POST "https://chk.freefirelikes.com/CheckGuest" \
 | Regra | Valor |
 |---|---|
 | Máximo de contas por pedido | **100.000** |
-| Proxy obrigatório | **Acima de 100 contas** |
+| Sem proxy | **Até 10 contas por pedido** |
+| Proxy obrigatório | **A partir de 11 contas** |
 | Formato do proxy | `user:pass@host:port` no campo `proxy` |
 
 > [!WARNING]
-> **Acima de 100 contas o proxy é obrigatório.** Envie no campo `proxy` do formulário:
+> **Até 10 contas roda sem proxy. A partir de 11 contas, o proxy é obrigatório** e sem ele a resposta é `PROXY_REQUIRED`. Envie no campo `proxy` do formulário:
 
 ```bash
-curl -X POST "https://chk.freefirelikes.com/CheckGuest" \
+curl -X POST "https://scan.raizoku.com/CheckGuest" \
   -F "files=@contas.txt" \
   -F "proxy=user:pass@host:port"
 ```
+
+---
+
+
+| Limite | Valor |
+|---|---|
+| Contas por pedido | **100.000** no máximo |
+| Sem proxy | Até **10 contas** por pedido |
+| Com proxy | De **11** até 100.000 contas |
+| Pedidos ativos por IP | **20** ao mesmo tempo |
+| Pedidos ativos no servidor | **50** ao mesmo tempo |
+| Mesmo UID | **300** envios a cada 10 minutos, somando `/GetGuest` e pedidos em lote |
+| Consulta de status | **3.000** requisições por minuto por IP |
+| Retenção do pedido | **10 minutos** depois de terminar; depois o `id` expira e os resultados somem |
+
+> [!IMPORTANT]
+> Baixe os resultados assim que o pedido terminar: **10 minutos depois do `DONE` o pedido é apagado** e o `id` passa a retornar `JOB_NOTFOUND`.
 
 ---
 
@@ -416,13 +434,19 @@ GET /GetResult?id=MAC-8rWhhrjjNi&type=jwt&format=json
 | `ITEM_NOTFOUND` | Tipo de resultado não existe |
 | `NO_ACCOUNTS` | Nenhuma conta foi enviada |
 | `TOO_MANY_ACCOUNTS` | Passou de 100.000 contas |
-| `PROXY_REQUIRED` | Mais de 100 contas sem proxy |
+| `PROXY_REQUIRED` | 11 ou mais contas sem proxy (até 10 roda sem) |
 | `MISSING_PROXY` | Campo `proxy` vazio |
 | `INVALID_PROXY` | Proxy inválido ou inacessível |
 | `AUTH_FAILED` | Conta não autenticou (credencial inválida) |
 | `BANNED_TEMPORARY` | Conta com ban temporário |
 | `BANNED_PERMANENT` | Conta com ban permanente |
 | `NETWORK_ERROR` | Não conseguiu alcançar o servidor do jogo |
+| `TOO_MANY_ACTIVE_JOBS` | Já tem 20 pedidos ativos neste IP, espere um terminar |
+| `SERVER_BUSY` | Servidor com 50 pedidos ativos, tente em instantes |
+| `ACCOUNTS_IN_CHECK` | Contas já estão sendo verificadas em outro pedido ativo |
+| `RATE_LIMITED` / `TOO_MANY_REQUESTS` | Limite de requisições atingido, espere o tempo indicado |
+| `MAJORLOGIN_ERROR` | O jogo recusou o login da conta |
+| `METHOD_INVALID` | Método HTTP errado na rota |
 
 <details>
 <summary><strong>Exemplo de resposta de conta banida</strong></summary>
@@ -470,7 +494,7 @@ GET /GetResult?id=MAC-8rWhhrjjNi&type=jwt&format=json
 <summary><strong>Criar pedido, acompanhar e baixar</strong></summary>
 
 ```js
-const BASE = "https://chk.freefirelikes.com";
+const BASE = "https://scan.raizoku.com";
 
 // 1. Cria o pedido
 const created = await fetch(`${BASE}/CheckGuest`, {
@@ -505,6 +529,6 @@ window.location.href = `${BASE}/GetResult?id=${id}&type=valid`;
 
 <div align="center">
 
-> **chk.freefirelikes.com - envie, acompanhe e baixe, só pelo `id`.**
+> **scan.raizoku.com - envie, acompanhe e baixe, só pelo `id`.**
 
 </div>
